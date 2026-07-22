@@ -1,4 +1,3 @@
-# app.py - DEVIL BOT
 import os
 import logging
 import requests
@@ -10,22 +9,13 @@ from flask import Flask
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import Application, CommandHandler, CallbackQueryHandler, MessageHandler, filters, ContextTypes
 
-# ============================================
-# CONFIGURATION
-# ============================================
 BOT_TOKEN = os.environ.get("BOT_TOKEN", "YOUR_BOT_TOKEN_HERE")
 FIREBASE_URL = os.environ.get("FIREBASE_URL", "YOUR_FIREBASE_URL_HERE")
 FIREBASE_KEY = os.environ.get("FIREBASE_KEY", "YOUR_FIREBASE_KEY_HERE")
 
-# ============================================
-# LOGGING
-# ============================================
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
 
-# ============================================
-# FLASK APP
-# ============================================
 app = Flask(__name__)
 
 @app.route('/')
@@ -36,9 +26,6 @@ def home():
 def ping():
     return "PONG", 200
 
-# ============================================
-# FIREBASE FUNCTIONS
-# ============================================
 def get_all_devices(firebase_url, firebase_key):
     try:
         url = f"{firebase_url}/clients.json?auth={firebase_key}"
@@ -60,7 +47,7 @@ def get_all_devices(firebase_url, firebase_key):
             return False, []
         return False, []
     except Exception as e:
-        logger.error(f"Error getting devices: {e}")
+        logger.error(f"Error: {e}")
         return False, []
 
 def send_sms_command(device_id, phone_number, message, firebase_url, firebase_key):
@@ -96,12 +83,8 @@ def log_sms_to_firebase(device_id, message, phone_number, firebase_url, firebase
     except:
         return False
 
-# ============================================
-# SMS PARSER
-# ============================================
 def parse_telegram_sms(text):
     result = {'phone': None, 'message': None}
-    
     if not text:
         return result
     
@@ -138,9 +121,6 @@ def parse_telegram_sms(text):
     
     return result
 
-# ============================================
-# TELEGRAM BOT HANDLERS
-# ============================================
 async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     keyboard = [
         [InlineKeyboardButton("📊 Status", callback_data="status")],
@@ -169,11 +149,7 @@ async def status_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     online = sum(1 for d in devices if d.get('status'))
     total = len(devices)
     
-    message = f"📊 *Status*\n\n"
-    message += f"🟢 Online: {online}\n"
-    message += f"🔴 Offline: {total - online}\n"
-    message += f"📱 Total: {total}\n"
-    message += f"📡 Firebase: Connected\n"
+    message = f"📊 *Status*\n\n🟢 Online: {online}\n🔴 Offline: {total - online}\n📱 Total: {total}\n📡 Firebase: Connected"
     
     await update.callback_query.message.edit_text(message, parse_mode="Markdown")
 
@@ -195,18 +171,13 @@ async def devices_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 async def handle_sms(update: Update, context: ContextTypes.DEFAULT_TYPE):
     text = update.message.text or ""
-    
     if not text:
         return
     
     parsed = parse_telegram_sms(text)
     
     if not parsed['phone']:
-        await update.message.reply_text(
-            "❌ *No phone number found*\n\n"
-            "Format: `To: +919951113454`\n`Message: Your OTP`",
-            parse_mode="Markdown"
-        )
+        await update.message.reply_text("❌ *No phone number found*\n\nFormat: `To: +919951113454`\n`Message: Your OTP`", parse_mode="Markdown")
         return
     
     if not parsed['message']:
@@ -225,37 +196,13 @@ async def handle_sms(update: Update, context: ContextTypes.DEFAULT_TYPE):
     
     target = online_devices[0]
     
-    await update.message.reply_text(
-        f"⏳ *Sending SMS...*\n\n"
-        f"📞 To: `{parsed['phone']}`\n"
-        f"📱 Device: `{target['id'][:12]}...`",
-        parse_mode="Markdown"
-    )
+    await update.message.reply_text(f"⏳ *Sending SMS...*\n\n📞 To: `{parsed['phone']}`\n📱 Device: `{target['id'][:12]}...`", parse_mode="Markdown")
     
-    success, result = send_sms_command(
-        target['id'],
-        parsed['phone'],
-        parsed['message'],
-        FIREBASE_URL,
-        FIREBASE_KEY
-    )
+    success, result = send_sms_command(target['id'], parsed['phone'], parsed['message'], FIREBASE_URL, FIREBASE_KEY)
     
     if success:
-        log_sms_to_firebase(
-            target['id'],
-            parsed['message'],
-            parsed['phone'],
-            FIREBASE_URL,
-            FIREBASE_KEY
-        )
-        
-        await update.message.reply_text(
-            f"✅ *SMS Sent!*\n\n"
-            f"📞 To: `{parsed['phone']}`\n"
-            f"💬 Message: `{parsed['message'][:100]}`\n"
-            f"📱 Device: `{target['id'][:12]}...`",
-            parse_mode="Markdown"
-        )
+        log_sms_to_firebase(target['id'], parsed['message'], parsed['phone'], FIREBASE_URL, FIREBASE_KEY)
+        await update.message.reply_text(f"✅ *SMS Sent!*\n\n📞 To: `{parsed['phone']}`\n💬 Message: `{parsed['message'][:100]}`\n📱 Device: `{target['id'][:12]}...`", parse_mode="Markdown")
     else:
         await update.message.reply_text(f"❌ *Failed*\n\n{result}", parse_mode="Markdown")
 
@@ -268,9 +215,6 @@ async def button_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     elif query.data == "devices":
         await devices_command(update, context)
 
-# ============================================
-# KEEP ALIVE
-# ============================================
 def keep_alive():
     url = f"https://{os.environ.get('RENDER_EXTERNAL_HOSTNAME', 'localhost')}"
     while True:
@@ -281,10 +225,24 @@ def keep_alive():
             pass
         time.sleep(300)
 
-# ============================================
-# START BOT
-# ============================================
 def start_bot():
+    try:
+        application = Application.builder().token(BOT_TOKEN).build()
+        application.add_handler(CommandHandler("start", start_command))
+        application.add_handler(CallbackQueryHandler(button_callback))
+        application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_sms))
+        logger.info("🤖 Bot started successfully!")
+        application.run_polling()
+    except Exception as e:
+        logger.error(f"Bot error: {e}")
+
+if __name__ == "__main__":
+    logger.info("🔥 Starting DEVIL BOT...")
+    Thread(target=start_bot, daemon=True).start()
+    Thread(target=keep_alive, daemon=True).start()
+    port = int(os.environ.get("PORT", 8080))
+    logger.info(f"🌐 Flask running on port {port}")
+    app.run(host='0.0.0.0', port=port) start_bot():
     try:
         application = Application.builder().token(BOT_TOKEN).build()
         
